@@ -1,0 +1,27 @@
+# Only publish sources and the listed redistributable runtime dependencies.
+/*
+!/.gitignore
+!/README.md
+!/程序文件/
+/程序文件/*
+!/程序文件/*.cs
+!/程序文件/*.py
+!/程序文件/Build.ps1
+!/程序文件/InspectModel.html
+!/程序文件/MotionPlayer.js
+!/程序文件/动捕/
+/程序文件/动捕/*
+!/程序文件/动捕/bake.py
+!/程序文件/动捕/READMEFIRST.txt
+!/程序文件/动捕/motion.bin
+!/程序文件/动捕/139_02.bvh
+!/程序文件/动捕/141_13.bvh
+!/程序文件/动捕/141_16.bvh
+!/程序文件/动捕/141_25.bvh
+!/程序文件/渲染库/
+/程序文件/渲染库/*
+!/程序文件/渲染库/License.txt
+!/程序文件/渲染库/SharpDX.dll
+!/程序文件/渲染库/SharpDX.D3DCompiler.dll
+!/程序文件/渲染库/SharpDX.DXGI.dll
+!/程序文件/渲染库/SharpDX.Direct3D11.dll

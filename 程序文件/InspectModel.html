@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型检视 · __TITLE__</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f1f6fa;background:#101722;font:14px "Microsoft YaHei UI",sans-serif;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab;background:radial-gradient(ellipse at 50% 41%,#35465a,#142032 65%,#0c121e)}
+canvas:active{cursor:grabbing}
+header{position:absolute;top:4vh;left:4vw;pointer-events:none}h1{margin:6px 0;font-size:clamp(20px,3vw,30px);font-weight:550}
+small{letter-spacing:2px;color:#addccf}p{color:#b4c8d9;margin:5px 0}
+nav{position:absolute;bottom:3vh;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;width:max-content;max-width:96vw;gap:5px;padding:6px;border:1px solid #425263;border-radius:14px;background:#101927ed}
+button{background:transparent;border:0;color:#e4ebf6;border-radius:9px;padding:10px 12px;font:inherit;cursor:pointer}
+button:hover{background:#27374a}button[aria-pressed=true]{background:#b5eddb;color:#142235}
+aside{position:absolute;top:4vh;right:4vw;text-align:right;pointer-events:none}
+@media(max-width:720px){aside,header p{display:none}button{padding:8px;font-size:12px}header{top:2vh}}
+</style>
+<canvas aria-label="三维模型，可拖动旋转"></canvas>
+<header><small>多视角重建</small><h1>__TITLE__</h1><p id="status">加载模型中…</p></header>
+<aside><p>拖动旋转　滚轮缩放</p><p>按住 Shift 拖动平移　双击复位</p></aside>
+<nav><button id="play">自动旋转</button><button data-angle="0">正面</button><button data-angle="90">侧面</button><button data-angle="180">背面</button><button data-angle="270">另一侧</button><button id="face">头部</button><button id="clay">白模</button><button id="reset">复位</button></nav>
+<script>
+const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{antialias:true,alpha:true});
+const statusBox=document.getElementById('status');
+window.onerror=(msg)=>{statusBox.textContent=String(msg)};
+if(!gl)throw Error('浏览器未启用 WebGL 2，请打开同目录的旋转视频。');
+const bytes=Uint8Array.from(atob('__GLB__'),c=>c.charCodeAt(0));
+const len=new DataView(bytes.buffer).getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+len)));
+function view(i,Type){
+ const v=doc.bufferViews[i];
+ return new Type(bytes.buffer,28+len+v.byteOffset,v.byteLength/Type.BYTES_PER_ELEMENT)
+}
+const indices=view(2,Uint32Array),program=gl.createProgram();
+function shader(kind,code){
+ const s=gl.createShader(kind);
+ gl.shaderSource(s,'#version 300 es\n'+code);
+ gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+ gl.attachShader(program,s)
+}
+shader(gl.VERTEX_SHADER,`precision highp float;
+layout(location=0) in vec3 p;
+layout(location=1) in vec2 coord;
+layout(location=2) in vec3 normal;
+layout(location=3) in vec4 bone;
+layout(location=4) in vec4 weight;
+layout(location=5) in vec3 color;
+out vec3 tint;
+uniform mat4 skin[27];
+uniform bool animated;
+uniform vec4 pose;
+uniform vec2 pan;
+out vec3 n;
+out vec2 uv;
+vec3 turn(vec3 v){
+ vec2 a=cos(pose.xy), b=sin(pose.xy);
+ float z=v.z*a.x-v.x*b.x;
+ return vec3(v.x*a.x+v.z*b.x,v.y*a.y-z*b.y,z*a.y+v.y*b.y);
+}
+void main(){
+ vec4 point=vec4(p,1.);
+ vec3 direction=normal;
+ if(animated){
+   ivec4 i=ivec4(bone);
+   mat4 m=weight.x*skin[i.x]+weight.y*skin[i.y]+weight.z*skin[i.z]+weight.w*skin[i.w];
+   point=m*point; direction=mat3(m)*normal;
+ }
+ vec3 q=turn(point.xyz);
+ gl_Position=vec4(q.xy*pose.z*vec2(pose.w,1.)+pan,-q.z,1.);
+ n=turn(direction);uv=coord;tint=color;
+}`);
+shader(gl.FRAGMENT_SHADER,`precision highp float;
+uniform sampler2D atlas;
+uniform bool clay;
+uniform bool device;
+in vec3 tint;
+in vec3 n;
+in vec2 uv;
+out vec4 frag;
+void main(){
+ vec3 nn=normalize(n);
+ float key=max(0.,dot(nn,vec3(-.43,.62,.65)));
+ float rim=pow(max(0.,dot(nn,vec3(.81,.41,-.32))),3.);
+ vec3 base=device?tint*(.68+.42*key):(clay?vec3(.79,.82,.86)*(.36+.66*key):texture(atlas,uv).rgb*(.78+.27*key));
+ frag=vec4(base+rim*(clay?vec3(.29):vec3(.07,.12,.16)),1.);
+}`);
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+function bind(target,data){
+ gl.bindBuffer(target,gl.createBuffer());gl.bufferData(target,data,gl.STATIC_DRAW)
+}
+const normals=new Int8Array(Uint8Array.from(atob('__NORMALS__'),c=>c.charCodeAt(0)).buffer);
+[view(0,Float32Array),view(1,Float32Array),normals].forEach((data,i)=>{
+ bind(gl.ARRAY_BUFFER,data);gl.enableVertexAttribArray(i);
+ gl.vertexAttribPointer(i,i===1?2:3,i===2?gl.BYTE:gl.FLOAT,i===2,0,0)
+});
+bind(gl.ELEMENT_ARRAY_BUFFER,indices);
+gl.enable(gl.DEPTH_TEST);
+const uniform=k=>gl.getUniformLocation(program,k),pose=uniform('pose'),pan=uniform('pan'),material=uniform('clay');
+let yaw=0,pitch=0,scale=1,dx=0,dy=0,plain=false,auto=false,ready=false,grab=null,last=0,drawDesk=null;
+function fit(){return Math.min(1.63,3.45*canvas.width/canvas.height)}
+function draw(){
+ if(!ready)return;
+ const ratio=canvas.height/canvas.width;
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.uniform4f(pose,yaw,pitch,scale*fit(),ratio);
+ gl.uniform2f(pan,dx,dy+.06);
+ gl.uniform1i(material,plain?1:0);
+ gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0);
+ if(drawDesk)drawDesk()
+}
+function resize(){
+ const d=Math.min(2,devicePixelRatio);
+ canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d;
+ gl.viewport(0,0,canvas.width,canvas.height);draw()
+}
+function spin(t){
+ if(!auto)return;
+ yaw+=(t-last)*.00052;last=t;draw();requestAnimationFrame(spin)
+}
+function toggle(value){
+ if(auto===value)return;
+ auto=value;document.querySelector('#play').setAttribute('aria-pressed',auto);
+ if(auto){last=performance.now();requestAnimationFrame(spin)}
+}
+function reset(a=0){
+ toggle(false);yaw=a*Math.PI/180;pitch=dx=dy=0;scale=1;draw()
+}
+document.querySelector('#play').onclick=()=>toggle(!auto);
+document.querySelector('#clay').onclick=e=>{plain=!plain;e.target.setAttribute('aria-pressed',plain);draw()};
+document.querySelector('#reset').onclick=()=>reset();
+document.querySelector('#face').onclick=()=>{reset();scale=4.3;dy=-.414*scale*fit();draw()};
+for(const b of document.querySelectorAll('[data-angle]'))b.onclick=()=>reset(+b.dataset.angle);
+canvas.ondblclick=()=>reset();
+canvas.onpointerdown=e=>{toggle(false);grab=e;canvas.setPointerCapture(e.pointerId)};
+canvas.onpointerup=canvas.onpointercancel=()=>grab=null;
+canvas.onpointermove=e=>{
+ if(!grab)return;
+ const x=e.clientX-grab.clientX,y=e.clientY-grab.clientY;grab=e;
+ if(e.shiftKey){dx+=2*x/canvas.clientWidth;dy-=2*y/canvas.clientHeight}
+ else{yaw+=x*.009;pitch=Math.min(1.48,Math.max(-1.48,pitch+y*.008))}
+ draw()
+};
+canvas.onwheel=e=>{
+ e.preventDefault();
+ const next=Math.max(.5,Math.min(9,scale*Math.exp(-.001*e.deltaY)));
+ dx+=(dx+1-2*e.clientX/canvas.clientWidth)*(next/scale-1);
+ dy+=(dy-.94+2*e.clientY/canvas.clientHeight)*(next/scale-1);
+ scale=next;draw()
+};
+window.onresize=resize;
+const im=new Image();
+im.onload=()=>{
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
+ gl.generateMipmap(gl.TEXTURE_2D);
+ ready=true;resize();statusBox.textContent=(indices.length/3).toLocaleString()+' 个三角面'
+};
+/* motion-player */
+im.src=URL.createObjectURL(new Blob([view(3,Uint8Array)],{type:'image/png'}));
+</script></html>

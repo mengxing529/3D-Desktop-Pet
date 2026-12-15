@@ -89,6 +89,7 @@ internal sealed partial class DesktopPet
         SetProcessDPIAware();
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string checks=Path.Combine(root,"程序文件","验证");
+        if(args.Contains("--public-demo")) return PublicDemo(root);
         if(args.Contains("--nami-test")) return CheckNami(root,Directory.CreateDirectory(checks).FullName);
         if(args.Contains("--crew-test") || args.Contains("--self-test") || args.Contains("--sample-frames"))
             Directory.CreateDirectory(checks);

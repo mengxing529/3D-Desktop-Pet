@@ -2,6 +2,8 @@
 /*
 !/.gitignore
 !/README.md
+!/demo.gif
+!/Setup-AI.ps1
 !/程序文件/
 /程序文件/*
 !/程序文件/*.cs
